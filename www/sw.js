@@ -1,5 +1,5 @@
 /* offline cache for the web build — bump VERSION on every release */
-const VERSION = 'v2.5.1';
+const VERSION = 'v3.0.0';
 const FILES = [
   "./",
   "css/app.css",
@@ -18,6 +18,9 @@ const FILES = [
   "icons/icon-512.png",
   "icons/maskable-512.png",
   "index.html",
+  "js/docs.js",
+  "img/logo.png",
+  "img/logo-bw.png",
   "js/app.js",
   "js/layouts.js",
   "js/parser.js",

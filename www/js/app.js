@@ -91,7 +91,8 @@ const REQ=new Set(['plot','street','ownerName','ownerNid','inspDate','inspHour',
 const jobS=()=>String(S.jobSuffix||'').replace(/^\s*(ال)?مهندس\s*/,'').trim();
 const EMPTY='∅'; // answered: leave blank
 const isBlank=v=>{const x=String(v??'').trim();return !x||x===EMPTY};
-const DEF_SET={inspector:'',jobSuffix:'مدني',responsible:'',tanzeem:'',gm:'',legal:'',employee:'',price:'',licType:'إنشاء سكني',font:'plex',ink:'#111111',autoMic:true,pause:'mid',region:'sahara'};
+const DEF_SET={inspector:'',jobSuffix:'مدني',responsible:'',tanzeem:'',gm:'',legal:'',employee:'',price:'',licType:'إنشاء سكني',font:'plex',ink:'#111111',autoMic:true,pause:'mid',region:'sahara',
+ hdr1:'محافظة الجيزة',hdr2:'حي الهرم',hdr3:'إدارة التنظيم',rais:'اللواء / أحمد محمد ثابت',logoBW:false,agencyEdits:{},agencyCustom:[],docTypesCustom:[]};
 let S={...DEF_SET};
 let CASES=[];
 let cur=null; // {form, c}
@@ -217,12 +218,13 @@ async function makePdf(form,c){ /* final: the original vector page + a transpare
  const blob=new Blob([await out.save()],{type:'application/pdf'});
  return{blob,cv:await renderForm(form,c)}}
 
-const APP_VERSION='2.5.1';
+const APP_VERSION='3.0.0';
 
 /* ============ storage ============ */
 async function loadAll(){
  const st=await Plat.store.get('settings');if(st)S={...DEF_SET,...st};
  const cs=await Plat.store.get('cases');CASES=Array.isArray(cs)?cs.sort((a,b)=>b.updated-a.updated):[];
+ await loadDocs();
 }
 async function saveCase(c){c.updated=Date.now();const i=CASES.findIndex(x=>x.id===c.id);if(i>=0)CASES[i]=JSON.parse(JSON.stringify(c));else CASES.unshift(JSON.parse(JSON.stringify(c)));
  CASES.sort((a,b)=>b.updated-a.updated);await Plat.store.set('cases',CASES)}
@@ -270,7 +272,7 @@ const normalizeField=(key,text)=>{if(key==='licDate'){const n=VParser.numsOf(tex
 
 /* ============ screens ============ */
 function go(s){stopMic();screen=s;render();window.scrollTo(0,0);if(['capture','missing','review','guided'].includes(s))saveDraft()}
-function render(){({home:vHome,capture:vCapture,guided:vGuided,missing:vMissing,review:vReview,preview:vPreview,cases:vCases,settings:vSettings})[screen]($('#app'))}
+function render(){({home:vHome,capture:vCapture,guided:vGuided,missing:vMissing,review:vReview,preview:vPreview,cases:vProps,props:vProps,prop:vProp,doc:vDoc,docprev:vDocPrev,agencies:vAgencies,dtypes:vDTypes,settings:vSettings})[screen]($('#app'))}
 const setupNeeded=()=>!S.inspector||!S.tanzeem;
 
 let DRAFT=null;
@@ -293,13 +295,19 @@ function vHome(a){
  <button class="iconbtn" id="bCases" title="القضايا">🗂️</button><button class="iconbtn" id="bSet" title="الإعدادات">⚙️</button></header>
  ${setupNeeded()?`<div class="warn">⚙️ أول مرة؟ ادخل <b>الإعدادات</b> واكتب أسماء الموظفين وسعر المتر مرة واحدة، وهتتملى تلقائي في كل نموذج. <button class="btn ghost" id="bSet2" style="width:auto;display:inline">افتح الإعدادات</button></div>`:''}
  ${DRAFT&&DRAFT.c?`<div class="warn">📝 فيه ${FORMS[DRAFT.form].short} ما خلصش${DRAFT.c.ownerName?' — '+esc(DRAFT.c.ownerName):''}. <button class="btn ghost" id="resume" style="width:auto;display:inline">كمّل</button> <button class="btn ghost" id="drop" style="width:auto;display:inline;color:var(--mute)">تجاهل</button></div>`:''}
+ <div style="position:relative;margin-bottom:12px"><input id="hq" placeholder="🔍 دور على قضية: اسم، رقم قومي، قطعة، عنوان" value=""><div id="hres"></div></div>
  ${regionToggle(S.region||'sahara','hreg')}
  <div class="hint" style="text-align:right;margin:0 2px 10px">هتعمل إيه النهارده؟</div>
  ${Object.entries(FORMS).map(([k,f])=>`<button class="bigbtn" data-f="${k}"><span class="ic" style="background:${f.col}">${f.ic}</span><span><b>${f.name}</b><small>${f.reg}</small></span></button>`).join('')}
- <button class="bigbtn" id="bCases2"><span class="ic" style="background:#5b6b82">🔍</span><span><b>القضايا المحفوظة</b><small>${toAr(CASES.length)} قضية — دور بالاسم أو الرقم القومي أو العنوان</small></span></button>`;
+ <button class="bigbtn" id="bLetter"><span class="ic" style="background:#2f6f73">✉️</span><span><b>خطاب لجهة</b><small>شرطة، نيابة، محافظة… من قضية أو لوحده</small></span></button>
+ <button class="bigbtn" disabled style="opacity:.55"><span class="ic" style="background:#6d5a8a">🔎</span><span><b>جواب تحريات</b><small>قريباً</small></span></button>
+ <button class="bigbtn" id="bCases2"><span class="ic" style="background:#5b6b82">🗂️</span><span><b>القضايا</b><small>${toAr(properties().length)} عقار — كل ورق العقار في مكان واحد</small></span></button>
+ <div class="minigrid" style="margin-top:4px">${soon('📥','الوارد')}${soon('📊','الكشوف')}${soon('🗒️','النماذج الفاضية')}<button class="minibtn" id="bSet3" type="button"><span>⚙️</span>الإعدادات</button></div>`;
  a.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>startForm(b.dataset.f));
  a.querySelectorAll('#hreg [data-reg]').forEach(b=>b.onclick=()=>{S.region=b.dataset.reg;saveSettings();render()});
- $('#bCases').onclick=$('#bCases2').onclick=()=>go('cases');$('#bSet').onclick=()=>go('settings');if($('#bSet2'))$('#bSet2').onclick=()=>go('settings');
+ $('#bCases').onclick=$('#bCases2').onclick=()=>{pq='';go('props')};$('#bSet').onclick=$('#bSet3').onclick=()=>go('settings');
+ $('#bLetter').onclick=()=>{agCat=null;openDoc(newDoc('letter',null),'home')};
+ const hq=$('#hq');hq.oninput=()=>{const n=hq.value.trim();const r=n?searchProps(n).slice(0,6):[];$('#hres').innerHTML=n?(r.length?r.map(propRow).join(''):'<div class="hint" style="margin:8px 0">مفيش نتايج</div>'):'';bindPropRows($('#hres'))};if($('#bSet2'))$('#bSet2').onclick=()=>go('settings');
  if($('#resume'))$('#resume').onclick=()=>{cur={form:DRAFT.form,c:DRAFT.c,transcript:DRAFT.transcript||''};DRAFT=null;go('review')};
  if($('#drop'))$('#drop').onclick=()=>{DRAFT=null;clearDraft();render()}}
 
@@ -419,7 +427,7 @@ function vReview(a){const c=cur.c,form=cur.form,fs=fieldsFor(form),miss=new Set(
  <div class="bar"><div class="in"><button class="btn ok" id="prev">معاينة الـ PDF ←</button></div></div>`;
  bindTplPicker($('#rtpl'),c,()=>keepScroll(render));
  bindFields(a,c,()=>{const ce=$('#cost');if(ce)ce.innerHTML=costHtml(c)});
- $('#back').onclick=()=>go(c.done&&Object.keys(c.done).length?'cases':'capture');
+ $('#back').onclick=()=>{if(c.done&&Object.keys(c.done).length){curProp=propKeyOf(c);go('prop')}else go('capture')};
  $('#more').onclick=()=>{cur.transcript='';go('capture')};
  $('#prev').onclick=()=>go('preview')}
 function costHtml(c){if(!S.price)return 'حط <b>سعر المتر</b> في الإعدادات عشان التكلفة تتحسب لوحدها.';
@@ -455,8 +463,8 @@ function showAfterSave(a,form,c,where){const others=Object.keys(FORMS).filter(k=
  <div class="actions" style="margin-bottom:12px"><button class="btn ok" id="share">📤 إرسال (واتساب…)</button><button class="btn" id="print">🖨️ فتح للطباعة</button></div>
  <div class="hint" style="text-align:right;margin-bottom:10px">تعمل نموذج تاني لنفس القضية؟ البيانات هتتنقل لوحدها.</div>
  ${others.map(k=>`<button class="bigbtn" data-o="${k}" style="background:#f7f5f0"><span class="ic" style="background:${FORMS[k].col}">${FORMS[k].ic}</span><span><b>${FORMS[k].name}</b>${c.done&&c.done[k]?'<small>اتعمل قبل كده</small>':''}</span></button>`).join('')}
- <button class="btn sec" id="home">الرئيسية</button>`;
- a.appendChild(d);d.scrollIntoView({behavior:'smooth'});
+ <div class="actions"><button class="btn sec" id="toprop">صفحة القضية</button><button class="btn sec" id="home">الرئيسية</button></div>`;
+ a.appendChild(d);$('#toprop').onclick=()=>{curProp=propKeyOf(c);go('prop')};d.scrollIntoView({behavior:'smooth'});
  d.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>startForm(b.dataset.o,JSON.parse(JSON.stringify(c))));
  $('#home').onclick=()=>go('home');
  $('#share').onclick=()=>Plat.files.share(lastPdf,lastName).catch(e=>{if(e&&e.name!=='AbortError')toast('الإرسال اتلغى')});
@@ -485,6 +493,11 @@ function vSettings(a){
  const F=[['inspector','المهندس القائم بالمعاينة / محرر المحضر'],['jobSuffix','التخصص فقط (كلمة مهندس مطبوعة) — مثل: مدني'],['responsible','المهندس المسئول'],['tanzeem','مدير التنظيم'],['gm','مدير عام الإدارات الهندسية'],['legal','مدير الشئون القانونية'],['employee','الموظف المسئول عن السجل']];
  a.innerHTML=`<header class="top"><button class="iconbtn" id="back">→</button><h1>الإعدادات<span class="sub">بتتحفظ مرة واحدة وتتملى في كل نموذج</span></h1></header>
  <div class="card"><h3>👥 الأسماء</h3>${F.map(([k,l])=>`<label class="f"><span>${l}</span><input data-s="${k}" value="${esc(S[k])}"></label>`).join('')}</div>
+ <div class="card"><h3>🏛️ الترويسة والتوقيع</h3>
+ <label class="f"><span>سطر ١</span><input data-s="hdr1" value="${esc(S.hdr1)}"></label><label class="f"><span>سطر ٢</span><input data-s="hdr2" value="${esc(S.hdr2)}"></label><label class="f"><span>سطر ٣ (اسم الإدارة)</span><input data-s="hdr3" value="${esc(S.hdr3)}"></label>
+ <label class="f"><span>رئيس الحي (تحت «التوقيع»)</span><input data-s="rais" value="${esc(S.rais)}"></label>
+ <div style="font-size:14px;margin:4px 0 6px">الشعار في الطباعة:</div><div class="chips"><button class="chip ${S.logoBW?'':'on'}" data-logo="0" type="button">ملون</button><button class="chip ${S.logoBW?'on':''}" data-logo="1" type="button">أبيض وأسود</button></div>
+ <div class="actions" style="margin-top:12px"><button class="btn sec" id="gAg" type="button">الجهات والصيغ</button><button class="btn sec" id="gTy" type="button">أنواع المستندات</button></div></div>
  <div class="card"><h3>📄 قرار الإزالة</h3><label class="f"><span>نوع الترخيص (افتراضي)</span><input data-s="licType" value="${esc(S.licType||'')}" placeholder="إنشاء سكني"></label><div class="hint" style="text-align:right">بيتكتب تلقائي في كل قرار إزالة، وتقدر تغيّره لقضية معيّنة من شاشة المراجعة.</div></div>
  <div class="card"><h3>💰 التكلفة</h3><label class="f"><span>سعر المتر المربع (جنيه)</span><input data-s="price" inputmode="numeric" value="${esc(S.price)}"></label>
  <div class="hint" style="text-align:right">التكلفة = المسطح × سعر المتر، وبتتكتب أرقام وحروف في المحضر.</div></div>
@@ -497,21 +510,27 @@ function vSettings(a){
  <div class="chips" style="margin-top:6px">${[['short','قصير'],['mid','متوسط'],['long','طويل']].map(([k,l])=>`<button class="chip ${(S.pause||'mid')===k?'on':''}" data-pause="${k}">${l}</button>`).join('')}</div>
  <label class="row" style="margin-top:8px;font-size:14px"><input type="checkbox" id="autoMic" style="width:auto" ${S.autoMic!==false?'checked':''}> في وضع "خانة خانة" المايك يفتح لوحده</label></div>
  
- <div class="card"><h3>💾 نسخة احتياطية</h3><div class="hint" style="text-align:right;margin-bottom:10px">القضايا محفوظة على الموبايل ده بس. اعمل نسخة احتياطية كل فترة وابعتها لنفسك.</div>
+ <div class="card"><h3>💾 نسخة احتياطية</h3><div class="hint" style="text-align:right;margin-bottom:10px">القضايا والخطابات محفوظة على الموبايل ده بس. اعمل نسخة احتياطية كل فترة وابعتها لنفسك — وتقدر تستوردها على موبايل تاني وكل حاجة تتنقل.</div>
  <div class="actions"><button class="btn sec" id="exp">تصدير</button><button class="btn sec" id="imp">استيراد</button></div><input type="file" id="impf" accept=".json,application/json" style="display:none"></div>
  <div class="hint">الإصدار ${APP_VERSION}${Plat.NATIVE?' · تطبيق أندرويد':''}</div>
  <div class="bar"><div class="in"><button class="btn" id="save">حفظ</button></div></div>`;
  a.querySelectorAll('[data-s]').forEach(i=>i.oninput=()=>{S[i.dataset.s]=i.dataset.s==='price'?VParser.toEn(i.value):i.value});
+ a.querySelectorAll('[data-logo]').forEach(b=>b.onclick=()=>{S.logoBW=b.dataset.logo==='1';a.querySelectorAll('[data-logo]').forEach(x=>x.classList.toggle('on',x===b))});
+ $('#gAg').onclick=async()=>{await saveSettings();go('agencies')};$('#gTy').onclick=async()=>{await saveSettings();go('dtypes')};
  const fp=()=>{const f=PFONTS[S.font]||PFONTS.plex;const e=$('#fprev');e.style.fontFamily=`'${f[0]}',Cairo`;e.style.color=INKS[S.ink]?S.ink:'#111';e.textContent='عبد الله صلاح الدين حسن نايل — قطعة ٤٥ل — ٢٩٧٠٩٢٤٢١٠٢٧١٦'};fp();
  a.querySelectorAll('[data-font]').forEach(b=>b.onclick=()=>{S.font=b.dataset.font;a.querySelectorAll('[data-font]').forEach(x=>x.classList.toggle('on',x===b));fp()});
  a.querySelectorAll('[data-ink]').forEach(b=>b.onclick=()=>{S.ink=b.dataset.ink;a.querySelectorAll('[data-ink]').forEach(x=>x.classList.toggle('on',x===b));fp()});
   a.querySelectorAll('[data-pause]').forEach(b=>b.onclick=()=>{S.pause=b.dataset.pause;a.querySelectorAll('[data-pause]').forEach(x=>x.classList.toggle('on',x===b))});$('#autoMic').onchange=e=>S.autoMic=e.target.checked;
- $('#exp').onclick=async()=>{const blob=new Blob([JSON.stringify({app:'haram-violations',v:1,at:new Date().toISOString(),settings:S,cases:CASES},null,1)],{type:'application/json'});
+ $('#exp').onclick=async()=>{const blob=new Blob([JSON.stringify({app:'haram-violations',v:1,at:new Date().toISOString(),settings:S,cases:CASES,docs:DOCS},null,1)],{type:'application/json'});
   const name=`نسخة احتياطية مخالفات ${today()}.json`;try{await Plat.files.share(blob,name,'application/json')}catch(e){}};
  $('#imp').onclick=()=>$('#impf').click();
  $('#impf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.cases))throw 0;
   const ids=new Set(CASES.map(c=>c.id));let n=0;for(const c of o.cases)if(!ids.has(c.id)){CASES.push(c);n++}
-  if(o.settings&&setupNeeded())S={...DEF_SET,...o.settings};await Plat.store.set('cases',CASES);await saveSettings();toast(`اتضاف ${toAr(n)} قضية`);render()}catch(x){toast('الملف ده مش نسخة احتياطية صحيحة')}};
+  let nd=0;if(Array.isArray(o.docs)){const di=new Set(DOCS.map(d=>d.id));for(const d of o.docs)if(!di.has(d.id)){DOCS.push(d);nd++}await Plat.store.set('docs',DOCS)}
+  if(o.settings&&setupNeeded())S={...DEF_SET,...o.settings};
+  else if(o.settings){const have=new Set((S.agencyCustom||[]).map(x=>x.id));S.agencyCustom=[...(S.agencyCustom||[]),...(o.settings.agencyCustom||[]).filter(x=>!have.has(x.id))];
+   const ht=new Set((S.docTypesCustom||[]).map(x=>x.id));S.docTypesCustom=[...(S.docTypesCustom||[]),...(o.settings.docTypesCustom||[]).filter(x=>!ht.has(x.id))]}
+  await Plat.store.set('cases',CASES);await saveSettings();toast(`اتضاف ${toAr(n)} قضية و${toAr(nd)} مستند`);render()}catch(x){toast('الملف ده مش نسخة احتياطية صحيحة')}};
  $('#back').onclick=async()=>{await saveSettings();go('home')};$('#save').onclick=async()=>{await saveSettings();toast('اتحفظ ✓');go('home')}}
 
 /* ============ boot ============ */
