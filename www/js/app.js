@@ -218,7 +218,7 @@ async function makePdf(form,c){ /* final: the original vector page + a transpare
  const blob=new Blob([await out.save()],{type:'application/pdf'});
  return{blob,cv:await renderForm(form,c)}}
 
-const APP_VERSION='3.0.0';
+const APP_VERSION='3.0.1';
 
 /* ============ storage ============ */
 async function loadAll(){

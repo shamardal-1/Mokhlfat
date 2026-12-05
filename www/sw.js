@@ -1,5 +1,5 @@
 /* offline cache for the web build — bump VERSION on every release */
-const VERSION = 'v3.0.0';
+const VERSION = 'v3.0.1';
 const FILES = [
   "./",
   "css/app.css",

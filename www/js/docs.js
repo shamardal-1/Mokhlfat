@@ -36,8 +36,7 @@ const GREET='نهدي لسيادتكم أطيب الأمنيات وأرق الت
 const B_GEN=`${GREET}
 إيماءً إلى محضر المخالفة رقم [رقم المحضر] المحرر ضد / [الاسم] .. عن الأعمال المخالفة بالعقار الكائن في القطعة رقم [رقم القطعة] [العنوان] .
 في هذا الشأن نحيط سيادتكم علماً بأنه :-
-- بالمعاينة على الطبيعة تبين [المخالفة] .
-- وذلك للتفضل بالإحاطة واتخاذ ما ترونه مناسباً .`;
+- بالمعاينة على الطبيعة تبين [المخالفة] .`;
 const B_POLICE=`${GREET}
 إيماءً إلى محضر المخالفة رقم [رقم المحضر] المحرر ضد / [الاسم] .. للعقار الكائن في القطعة رقم [رقم القطعة] [العنوان] .
 في هذا الشأن نحيط سيادتكم علماً بأنه :-
@@ -252,7 +251,9 @@ const MR=48,ML=48,DSC=3;
 class Pager{
  constructor(){this.pages=[];this.add()}
  add(){const cv=document.createElement('canvas');cv.width=Math.round(PW*DSC);cv.height=Math.round(PH*DSC);const x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);
-  x.scale(DSC,DSC);x.direction='rtl';x.textBaseline='alphabetic';x.fillStyle=INK;x.strokeStyle=INK;this.ctx=x;this.pages.push(cv);this.y=this.pages.length>1?56:0}
+  x.scale(DSC,DSC);x.direction='rtl';x.textBaseline='alphabetic';x.fillStyle=INK;x.strokeStyle=INK;this.ctx=x;
+  /* برواز مزدوج: خط تقيل برا + خط رفيع جوه */
+  x.lineWidth=2.2;x.strokeRect(20,20,PW-40,PH-40);x.lineWidth=.7;x.strokeRect(25,25,PW-50,PH-50);this.pages.push(cv);this.y=this.pages.length>1?56:0}
  room(h){if(this.y+h>PH-46)this.add()}
  f(sz){this.ctx.font=`700 ${sz}px ${FONT}`}
  /* فقرة RTL بلف الكلام، ومحاذاة يمين/وسط/ضبط */
@@ -270,7 +271,7 @@ class Pager{
 }
 async function drawHeader(pg){const x=pg.ctx;pg.text(S.hdr1||'محافظة الجيزة',PW-MR,52,13);pg.text(S.hdr2||'حي الهرم',PW-MR-8,70,13);pg.text(S.hdr3||'إدارة التنظيم',PW-MR,88,13);
  x.lineWidth=.8;x.beginPath();x.moveTo(PW-MR,93);x.lineTo(PW-MR-76,93);x.stroke();
- try{const im=await loadImg(S.logoBW?'img/logo-bw.png':'img/logo.png');const w=74,h=w*im.height/im.width;x.drawImage(im,ML,30,w,h)}catch(e){}
+ try{const im=await loadImg(S.logoBW?'img/logo-bw.png':'img/logo.png');const w=74,h=w*im.height/im.width;x.drawImage(im,ML,34,w,h)}catch(e){}
  pg.y=112}
 /* التوقيعات الثابتة زي الورق: مهندس — مدير التنظيم — مدير عام الإدارات الهندسية، وتحتهم التوقيع / رئيس الحي */
 function drawSigs(pg){pg.room(165);const y=pg.y+26;pg.text('مهندس',PW-MR-20,y,13);pg.text('مدير التنظيم',PW/2+30,y,13,'center');pg.text('مدير عام الإدارات الهندسية',ML+10,y,13,'left');
