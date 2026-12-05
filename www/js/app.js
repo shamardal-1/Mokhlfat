@@ -92,7 +92,7 @@ const jobS=()=>String(S.jobSuffix||'').replace(/^\s*(ال)?مهندس\s*/,'').tr
 const EMPTY='∅'; // answered: leave blank
 const isBlank=v=>{const x=String(v??'').trim();return !x||x===EMPTY};
 const DEF_SET={inspector:'',jobSuffix:'مدني',responsible:'',tanzeem:'',gm:'',legal:'',employee:'',price:'',licType:'إنشاء سكني',font:'plex',ink:'#111111',autoMic:true,pause:'mid',region:'sahara',
- hdr1:'محافظة الجيزة',hdr2:'حي الهرم',hdr3:'إدارة التنظيم',rais:'اللواء / أحمد محمد ثابت',logoBW:false,agencyEdits:{},agencyCustom:[],docTypesCustom:[]};
+ hdr1:'محافظة الجيزة',hdr2:'حي الهرم',hdr3:'إدارة التنظيم',rais:'اللواء / أحمد محمد ثابت',logoBW:false,agencyEdits:{},agencyCustom:[],docTypesCustom:[],committee:null,secName:'د / سامح محمد زكى'};
 let S={...DEF_SET};
 let CASES=[];
 let cur=null; // {form, c}
@@ -218,13 +218,13 @@ async function makePdf(form,c){ /* final: the original vector page + a transpare
  const blob=new Blob([await out.save()],{type:'application/pdf'});
  return{blob,cv:await renderForm(form,c)}}
 
-const APP_VERSION='3.0.1';
+const APP_VERSION='3.1.0';
 
 /* ============ storage ============ */
 async function loadAll(){
  const st=await Plat.store.get('settings');if(st)S={...DEF_SET,...st};
  const cs=await Plat.store.get('cases');CASES=Array.isArray(cs)?cs.sort((a,b)=>b.updated-a.updated):[];
- await loadDocs();
+ await loadDocs();await loadInbox();await loadBlankLast();
 }
 async function saveCase(c){c.updated=Date.now();const i=CASES.findIndex(x=>x.id===c.id);if(i>=0)CASES[i]=JSON.parse(JSON.stringify(c));else CASES.unshift(JSON.parse(JSON.stringify(c)));
  CASES.sort((a,b)=>b.updated-a.updated);await Plat.store.set('cases',CASES)}
@@ -272,7 +272,7 @@ const normalizeField=(key,text)=>{if(key==='licDate'){const n=VParser.numsOf(tex
 
 /* ============ screens ============ */
 function go(s){stopMic();screen=s;render();window.scrollTo(0,0);if(['capture','missing','review','guided'].includes(s))saveDraft()}
-function render(){({home:vHome,capture:vCapture,guided:vGuided,missing:vMissing,review:vReview,preview:vPreview,cases:vProps,props:vProps,prop:vProp,doc:vDoc,docprev:vDocPrev,agencies:vAgencies,dtypes:vDTypes,settings:vSettings})[screen]($('#app'))}
+function render(){({home:vHome,capture:vCapture,guided:vGuided,missing:vMissing,review:vReview,preview:vPreview,cases:vProps,props:vProps,prop:vProp,doc:vDoc,docprev:vDocPrev,agencies:vAgencies,dtypes:vDTypes,inbox:vInbox,inedit:vInEdit,kashf:vKashf,blanks:vBlanks,blank:vBlank,blankprev:vBlankPrev,settings:vSettings})[screen]($('#app'))}
 const setupNeeded=()=>!S.inspector||!S.tanzeem;
 
 let DRAFT=null;
@@ -300,13 +300,14 @@ function vHome(a){
  <div class="hint" style="text-align:right;margin:0 2px 10px">هتعمل إيه النهارده؟</div>
  ${Object.entries(FORMS).map(([k,f])=>`<button class="bigbtn" data-f="${k}"><span class="ic" style="background:${f.col}">${f.ic}</span><span><b>${f.name}</b><small>${f.reg}</small></span></button>`).join('')}
  <button class="bigbtn" id="bLetter"><span class="ic" style="background:#2f6f73">✉️</span><span><b>خطاب لجهة</b><small>شرطة، نيابة، محافظة… من قضية أو لوحده</small></span></button>
- <button class="bigbtn" disabled style="opacity:.55"><span class="ic" style="background:#6d5a8a">🔎</span><span><b>جواب تحريات</b><small>قريباً</small></span></button>
+ <button class="bigbtn" id="bTah"><span class="ic" style="background:#6d5a8a">🔎</span><span><b>جواب تحريات</b><small>لقسم الشرطة — من قضية أو لوحده</small></span></button>
  <button class="bigbtn" id="bCases2"><span class="ic" style="background:#5b6b82">🗂️</span><span><b>القضايا</b><small>${toAr(properties().length)} عقار — كل ورق العقار في مكان واحد</small></span></button>
- <div class="minigrid" style="margin-top:4px">${soon('📥','الوارد')}${soon('📊','الكشوف')}${soon('🗒️','النماذج الفاضية')}<button class="minibtn" id="bSet3" type="button"><span>⚙️</span>الإعدادات</button></div>`;
+ <div class="minigrid" style="margin-top:4px"><button class="minibtn" id="bIn" type="button"><span>📥</span>الوارد${inNew()?`<small style="color:var(--acc);font-weight:700">${toAr(inNew())} جديد</small>`:''}</button><button class="minibtn" id="bK" type="button"><span>📊</span>الكشوف</button><button class="minibtn" id="bBl" type="button"><span>🗒️</span>النماذج الفاضية</button><button class="minibtn" id="bSet3" type="button"><span>⚙️</span>الإعدادات</button></div>`;
  a.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>startForm(b.dataset.f));
  a.querySelectorAll('#hreg [data-reg]').forEach(b=>b.onclick=()=>{S.region=b.dataset.reg;saveSettings();render()});
  $('#bCases').onclick=$('#bCases2').onclick=()=>{pq='';go('props')};$('#bSet').onclick=$('#bSet3').onclick=()=>go('settings');
  $('#bLetter').onclick=()=>{agCat=null;openDoc(newDoc('letter',null),'home')};
+ $('#bTah').onclick=()=>openDoc(newDoc('tahariyat',null),'home');$('#bIn').onclick=()=>{inTab='new';go('inbox')};$('#bK').onclick=()=>go('kashf');$('#bBl').onclick=()=>go('blanks');
  const hq=$('#hq');hq.oninput=()=>{const n=hq.value.trim();const r=n?searchProps(n).slice(0,6):[];$('#hres').innerHTML=n?(r.length?r.map(propRow).join(''):'<div class="hint" style="margin:8px 0">مفيش نتايج</div>'):'';bindPropRows($('#hres'))};if($('#bSet2'))$('#bSet2').onclick=()=>go('settings');
  if($('#resume'))$('#resume').onclick=()=>{cur={form:DRAFT.form,c:DRAFT.c,transcript:DRAFT.transcript||''};DRAFT=null;go('review')};
  if($('#drop'))$('#drop').onclick=()=>{DRAFT=null;clearDraft();render()}}
@@ -422,6 +423,8 @@ function vReview(a){const c=cur.c,form=cur.form,fs=fieldsFor(form),miss=new Set(
   ${g==='viol'?`<div class="cost" id="cost">${costHtml(c)}</div>`:''}</details>`};
  a.innerHTML=`<header class="top"><button class="iconbtn" id="back">→</button><h1>مراجعة البيانات<span class="sub">${FORMS[form].name}</span></h1><button class="iconbtn" id="more" title="إضافة بالصوت">🎤</button></header>
  ${tplPicker(c,'rtpl')}
+ ${prevCard(c)}
+ <div class="card"><label class="f" style="margin:0"><span>${form==='report'?'تاريخ المحضر':'تاريخ القرار'} — للكشوف بس، مش بيتطبع</span><input type="date" id="kd" value="${esc(kDateOf(c,form)||today())}"></label></div>
  ${miss.size?`<div class="warn">فيه ${toAr(miss.size)} خانة مهمة فاضية (متعلّمة بالبرتقاني). تقدر تكمّل بيها أو من غيرها.</div>`:''}
  ${['site','owner','viol','insp','lic','eng','reg','dec'].filter(g=>groups[g]).map(grpHtml).join('')}
  <div class="bar"><div class="in"><button class="btn ok" id="prev">معاينة الـ PDF ←</button></div></div>`;
@@ -429,7 +432,16 @@ function vReview(a){const c=cur.c,form=cur.form,fs=fieldsFor(form),miss=new Set(
  bindFields(a,c,()=>{const ce=$('#cost');if(ce)ce.innerHTML=costHtml(c)});
  $('#back').onclick=()=>{if(c.done&&Object.keys(c.done).length){curProp=propKeyOf(c);go('prop')}else go('capture')};
  $('#more').onclick=()=>{cur.transcript='';go('capture')};
+ $('#kd').oninput=e=>{c.kDate={...(c.kDate||{}),[form]:e.target.value}};
+ a.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>{const r=CASES.find(x=>x.id===b.dataset.cp);const n=copyBasics(c,r,true);cur.copyDone=true;toast(n?`اتنسخ ${toAr(n)} خانة — راجعهم`:'مفيش خانات فاضية تتنسخ');keepScroll(render)});
+ if($('#cpx'))$('#cpx').onclick=()=>{cur.copyDone=true;keepScroll(render)};
  $('#prev').onclick=()=>go('preview')}
+/* (٧) محضر سابق لنفس الاسم أو نفس العقار — نسخ البيانات الأساسية في الخانات الفاضية بس */
+function prevCard(c){if(cur.copyDone||CASES.find(x=>x.id===c.id))return '';const ps=prevRecords(c);if(!ps.length)return '';
+ return `<div class="card" style="border:1.5px solid var(--acc)"><h3>📎 فيه محضر سابق ${ps.length>1?'(' + toAr(ps.length) + ')':''} لنفس الاسم أو العقار</h3>
+ ${ps.map(r=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)"><span style="font-size:14px">${esc(r.ownerName||'بدون اسم')} · قطعة ${toAr(r.plot||'—')} · ${esc(TPLS[tplOf(r)].name)}</span><button class="btn" data-cp="${r.id}" style="width:auto;padding:8px 12px;font-size:14px">انسخ</button></div>`).join('')}
+ <div class="hint" style="text-align:right;margin-top:6px">بينسخ الاسم والرقم القومي والعنوان والترخيص والموقع في الخانات الفاضية بس. نوع المخالفة والأدوار والمساحات بتفضل للمحضر ده.</div>
+ <button class="btn ghost" id="cpx">لأ، مش محتاج</button></div>`}
 function costHtml(c){if(!S.price)return 'حط <b>سعر المتر</b> في الإعدادات عشان التكلفة تتحسب لوحدها.';
  const line=(lab,a,n)=>{const k=costOf(a,n||1);return k?`${lab}${toAr(a)} م٢${n?' × '+toAr(n)+' '+(num(n)===1?'دور':num(n)===2?'دورين':'أدوار'):''} × ${toAr(num(S.price).toLocaleString('en-US'))} = <b>${toAr(k.toLocaleString('en-US'))} جنيه</b><br><small>${numWords(k)} جنيهاً فقط لا غير</small>`:''};
  const t=[!isBlank(c.areaM2)&&isBlank(c.floorsCount)?'<b style="color:var(--bad)">اكتب عدد الأدوار عشان التكلفة تتحسب</b>':line('',c.areaM2,c.floorsCount),fieldsFor(cur.form,c).some(f=>f[0]==='areaB')?line('البدروم: ',c.areaB):''].filter(Boolean);
@@ -448,13 +460,23 @@ async function vPreview(a){const c=cur.c,form=cur.form;
   <div class="prev"><img src="${url}" alt="معاينة"></div>
   <div class="bar"><div class="in"><button class="btn sec" id="edit" style="flex:1">تعديل</button><button class="btn ok" id="save" style="flex:2">✓ تأكيد وحفظ</button></div></div>`;
   $('#back').onclick=$('#edit').onclick=()=>go('review');
-  $('#save').onclick=async()=>{const b=$('#save');b.disabled=true;
+  const onSave=async()=>{const b=$('#save');
+   /* (٧) تغيير نوع المخالفة في سجل محفوظ: سجل جديد ولا استبدال */
+   const old=CASES.find(x=>x.id===c.id);
+   if(old&&old.done&&Object.keys(old.done).length&&tplOf(old)!==tplOf(c)&&!cur.tplChoice){
+    const bar=a.querySelector('.bar .in');bar.innerHTML=`<div class="card" style="margin:0;width:100%"><div style="font-weight:700;margin-bottom:8px">غيّرت نوع المخالفة من «${esc(TPLS[tplOf(old)].name)}» لـ«${esc(TPLS[tplOf(c)].name)}». تحفظ إزاي؟</div>
+     <div class="actions" style="margin:0"><button class="btn ok" id="asNew">سجل جديد</button><button class="btn sec" id="asRep">استبدال القديم</button></div></div>`;
+    $('#asNew').onclick=()=>{cur.tplChoice='new';bar.innerHTML='<button class="btn ok" id="save">…</button>';$('#save').onclick=onSave;$('#save').click()};
+    $('#asRep').onclick=()=>{cur.tplChoice='replace';bar.innerHTML='<button class="btn ok" id="save">…</button>';$('#save').onclick=onSave;$('#save').click()};return}
+   b.disabled=true;const kd=(c.kDate&&c.kDate[form])||today();
+   if(cur.tplChoice==='new'&&old){c.id=uid();c.created=Date.now();c.done={};c.kDate={}}
+   c.kDate={...(c.kDate||{}),[form]:kd};
    c.done=c.done||{};c.done[form]=today();
    if(form==='report'&&!c.reportNo){c.reportNo=c.reportRegNo;c.reportDate=c.reportRegDate}
    if(form==='stop'&&!c.stopNo){c.stopNo=c.stopRegNo;c.stopDate=c.stopRegDate}
    await saveCase(c);await clearDraft();
    let where='';try{const r=await Plat.files.save(lastPdf,lastName);where=r.where}catch(e){toast('مقدرتش أحفظ الملف: '+(e.message||e),3500)}
-   showAfterSave(a,form,c,where)}}
+   showAfterSave(a,form,c,where)};$('#save').onclick=onSave}
  catch(e){a.innerHTML+=`<div class="warn">حصلت مشكلة في تجهيز الـ PDF: ${esc(e&&e.message||e)}</div>`}}
 function showAfterSave(a,form,c,where){const others=Object.keys(FORMS).filter(k=>k!==form);
  const bar=a.querySelector('.bar');if(bar)bar.remove();
@@ -497,7 +519,9 @@ function vSettings(a){
  <label class="f"><span>سطر ١</span><input data-s="hdr1" value="${esc(S.hdr1)}"></label><label class="f"><span>سطر ٢</span><input data-s="hdr2" value="${esc(S.hdr2)}"></label><label class="f"><span>سطر ٣ (اسم الإدارة)</span><input data-s="hdr3" value="${esc(S.hdr3)}"></label>
  <label class="f"><span>رئيس الحي (تحت «التوقيع»)</span><input data-s="rais" value="${esc(S.rais)}"></label>
  <div style="font-size:14px;margin:4px 0 6px">الشعار في الطباعة:</div><div class="chips"><button class="chip ${S.logoBW?'':'on'}" data-logo="0" type="button">ملون</button><button class="chip ${S.logoBW?'on':''}" data-logo="1" type="button">أبيض وأسود</button></div>
+ <label class="f" style="margin-top:10px"><span>سكرتير عام الحي (في الإذن الصباحي)</span><input data-s="secName" value="${esc(S.secName||'')}"></label>
  <div class="actions" style="margin-top:12px"><button class="btn sec" id="gAg" type="button">الجهات والصيغ</button><button class="btn sec" id="gTy" type="button">أنواع المستندات</button></div></div>
+ <details class="card"><summary>📋 لجنة فحص التراخيص ١١٧</summary>${committee().map((m,i)=>`<div class="grid2"><label class="f"><span>العضو ${toAr(i+1)}</span><input data-cm="${i}" data-ck="role" value="${esc(m.role)}"></label><label class="f"><span>الاسم</span><input data-cm="${i}" data-ck="name" value="${esc(m.name)}"></label></div>`).join('')}</details>
  <div class="card"><h3>📄 قرار الإزالة</h3><label class="f"><span>نوع الترخيص (افتراضي)</span><input data-s="licType" value="${esc(S.licType||'')}" placeholder="إنشاء سكني"></label><div class="hint" style="text-align:right">بيتكتب تلقائي في كل قرار إزالة، وتقدر تغيّره لقضية معيّنة من شاشة المراجعة.</div></div>
  <div class="card"><h3>💰 التكلفة</h3><label class="f"><span>سعر المتر المربع (جنيه)</span><input data-s="price" inputmode="numeric" value="${esc(S.price)}"></label>
  <div class="hint" style="text-align:right">التكلفة = المسطح × سعر المتر، وبتتكتب أرقام وحروف في المحضر.</div></div>
@@ -515,17 +539,20 @@ function vSettings(a){
  <div class="hint">الإصدار ${APP_VERSION}${Plat.NATIVE?' · تطبيق أندرويد':''}</div>
  <div class="bar"><div class="in"><button class="btn" id="save">حفظ</button></div></div>`;
  a.querySelectorAll('[data-s]').forEach(i=>i.oninput=()=>{S[i.dataset.s]=i.dataset.s==='price'?VParser.toEn(i.value):i.value});
+ a.querySelectorAll('[data-cm]').forEach(i=>i.oninput=()=>{if(!Array.isArray(S.committee)||!S.committee.length)S.committee=JSON.parse(JSON.stringify(DEF_COMMITTEE));S.committee[+i.dataset.cm][i.dataset.ck]=i.value});
  a.querySelectorAll('[data-logo]').forEach(b=>b.onclick=()=>{S.logoBW=b.dataset.logo==='1';a.querySelectorAll('[data-logo]').forEach(x=>x.classList.toggle('on',x===b))});
  $('#gAg').onclick=async()=>{await saveSettings();go('agencies')};$('#gTy').onclick=async()=>{await saveSettings();go('dtypes')};
  const fp=()=>{const f=PFONTS[S.font]||PFONTS.plex;const e=$('#fprev');e.style.fontFamily=`'${f[0]}',Cairo`;e.style.color=INKS[S.ink]?S.ink:'#111';e.textContent='عبد الله صلاح الدين حسن نايل — قطعة ٤٥ل — ٢٩٧٠٩٢٤٢١٠٢٧١٦'};fp();
  a.querySelectorAll('[data-font]').forEach(b=>b.onclick=()=>{S.font=b.dataset.font;a.querySelectorAll('[data-font]').forEach(x=>x.classList.toggle('on',x===b));fp()});
  a.querySelectorAll('[data-ink]').forEach(b=>b.onclick=()=>{S.ink=b.dataset.ink;a.querySelectorAll('[data-ink]').forEach(x=>x.classList.toggle('on',x===b));fp()});
   a.querySelectorAll('[data-pause]').forEach(b=>b.onclick=()=>{S.pause=b.dataset.pause;a.querySelectorAll('[data-pause]').forEach(x=>x.classList.toggle('on',x===b))});$('#autoMic').onchange=e=>S.autoMic=e.target.checked;
- $('#exp').onclick=async()=>{const blob=new Blob([JSON.stringify({app:'haram-violations',v:1,at:new Date().toISOString(),settings:S,cases:CASES,docs:DOCS},null,1)],{type:'application/json'});
+ $('#exp').onclick=async()=>{const blob=new Blob([JSON.stringify({app:'haram-violations',v:1,at:new Date().toISOString(),settings:S,cases:CASES,docs:DOCS,inbox:INBOX,blankLast:BLANK_LAST},null,1)],{type:'application/json'});
   const name=`نسخة احتياطية مخالفات ${today()}.json`;try{await Plat.files.share(blob,name,'application/json')}catch(e){}};
  $('#imp').onclick=()=>$('#impf').click();
  $('#impf').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());if(!Array.isArray(o.cases))throw 0;
   const ids=new Set(CASES.map(c=>c.id));let n=0;for(const c of o.cases)if(!ids.has(c.id)){CASES.push(c);n++}
+  if(Array.isArray(o.inbox)){const ii=new Set(INBOX.map(x=>x.id));for(const x of o.inbox)if(!ii.has(x.id))INBOX.push(x);await Plat.store.set('inbox',INBOX)}
+  if(o.blankLast&&typeof o.blankLast==='object'){BLANK_LAST={...o.blankLast,...BLANK_LAST};await Plat.store.set('blankLast',BLANK_LAST)}
   let nd=0;if(Array.isArray(o.docs)){const di=new Set(DOCS.map(d=>d.id));for(const d of o.docs)if(!di.has(d.id)){DOCS.push(d);nd++}await Plat.store.set('docs',DOCS)}
   if(o.settings&&setupNeeded())S={...DEF_SET,...o.settings};
   else if(o.settings){const have=new Set((S.agencyCustom||[]).map(x=>x.id));S.agencyCustom=[...(S.agencyCustom||[]),...(o.settings.agencyCustom||[]).filter(x=>!have.has(x.id))];

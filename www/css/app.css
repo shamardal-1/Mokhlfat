@@ -82,3 +82,4 @@ details.card[open] summary{margin-bottom:10px}
 .tl .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-size:17px;flex:none;color:#fff}
 .tl b{display:block;font-size:15px}.tl small{display:block;color:var(--mute);font-size:12px}
 #hres .card{margin:8px 0 0}
+.gtab{border-collapse:collapse;width:100%;min-width:420px}.gtab th{font-size:12px;color:var(--mute);font-weight:700;padding:4px}.gtab td{padding:2px}.gtab input{padding:7px 6px;font-size:14px;border-radius:8px}
